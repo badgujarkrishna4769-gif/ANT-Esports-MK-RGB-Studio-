@@ -1,12 +1,9 @@
-
 import { useState } from "react";
 import { HIDDriver } from "./services/hidDriver";
 import "./App.css";
 
 const driver = new HIDDriver();
 
-// Only enter indexes that have been verified on your keyboard.
-// Add the remaining key indexes after testing the physical key mapping.
 const KEY_INDEX_MAP = {
   esc: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8,  9: 9, 0: 10, minus: 11, equal: 12, backspace: 13, 
   tab: 15, q: 16, w: 17, e: 18, r: 19, t: 20, y: 21, u: 22, i: 23, o: 24, p: 25, bracketLeft: 26, bracketRight: 27, backslash: 28, 
