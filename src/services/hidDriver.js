@@ -17,11 +17,7 @@ export class HIDDriver {
     }
 
     const devices = await navigator.hid.requestDevice({
-      filters: [
-        {
-          vendorId: 0x36ae,
-        },
-      ],
+      filters: DEVICE_FILTERS
     });
 
     if (!devices.length) {
@@ -136,11 +132,7 @@ export class HIDDriver {
 
     const colors = [r, g, b];
 
-    if (
-      colors.some(
-        (value) => !Number.isInteger(value) || value < 0 || value > 255,
-      )
-    ) {
+    if (colors.some((value) => !Number.isInteger(value) || value < 0 || value > 255)) {
       throw new Error("RGB values must be between 0 and 255.");
     }
 
@@ -183,44 +175,58 @@ export class HIDDriver {
     }
 
     const device = this.device;
+    let timeout;
 
-    const responsePromise = new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        device.removeEventListener("inputreport", handleResponse);
-        reject(new Error("Light config request timed out."));
-      }, 2000);
+    let resolveResponse;
 
-      const handleResponse = (event) => {
-        if (event.reportId !== 0) return;
-
-        clearTimeout(timeout);
-        device.removeEventListener("inputreport", handleResponse);
-
-        resolve(
-          Array.from(
-            new Uint8Array(
-              event.data.buffer,
-              event.data.byteOffset,
-              event.data.byteLength,
-            ),
-          ),
-        );
-      };
-
-      device.addEventListener("inputreport", handleResponse);
+    const responsePromise = new Promise((resolve) => {
+      resolveResponse = resolve;
     });
 
-    const report = new Uint8Array(64);
-    report[0] = 6;
-    report[1] = 10;
+    const handleResponse = (event) => {
+      if (event.reportId !== 0) return;
 
-    await device.sendReport(0, report);
+      const response = Array.from(
+        new Uint8Array(
+          event.data.buffer,
+          event.data.byteOffset,
+          event.data.byteLength,
+        ),
+      );
 
-    const response = await responsePromise;
+      resolveResponse(response);
+    };
 
-    console.log("LIGHT CONFIG RESPONSE:", response);
+    device.addEventListener("inputreport", handleResponse);
 
-    return response;
+    try {
+      const report = new Uint8Array(64);
+      report[0] = 6;
+      report[1] = 10;
+
+      console.log("Sending light config request:", Array.from(report));
+
+      await device.sendReport(0, report);
+
+      const response = await Promise.race([
+        responsePromise,
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => {
+            reject(new Error("Light config request timed out."));
+          }, 2000);
+        }),
+      ]);
+
+      console.log("LIGHT CONFIG RESPONSE:", response);
+
+      return response;
+    } catch (error) {
+      console.error("Light config request failed:", error);
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+      device.removeEventListener("inputreport", handleResponse);
+    }
   }
 
   disconnect() {
